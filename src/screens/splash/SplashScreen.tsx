@@ -16,12 +16,15 @@ import { setToken, setUserInfo } from '@store/AuthStore';
 import { useLocationStore } from '@store/LocationStore';
 import tokenStore from '@store/TokenStore';
 import { decodeJwtPayload } from '@utils/JwtDecoder';
+import { TokenValidator } from '@utils/TokenValidator';
+import { ApiService } from '@services/ApiService';
 import LocationService, {
   LocationError,
   LocationErrorType,
 } from '@services/LocationService';
 import { resetAndNavigateUnsafe } from '@utils/NavigationUtils';
-import { JwtTokenUser } from '@interfaces/response/common';
+import axios from 'axios';
+import { apiInstance } from '@config/_axios/AxiosConfig';
 
 export const SplashScreen: React.FC = () => {
   const {
@@ -38,22 +41,48 @@ export const SplashScreen: React.FC = () => {
     initializeApp();
   }, []);
 
-  const validateJwtToken = (
-    token: string,
-  ): { isValid: boolean; user?: JwtTokenUser } => {
+  const validateAndSetupAuth = async(): Promise<boolean> => {
     try {
-      const decoded = decodeJwtPayload(token);
-
-      // Validate required fields
-      if (!decoded.userId || !decoded.email) {
-        console.log('Token missing required fields');
-        return { isValid: false };
+      // Check if we have valid tokens
+      if (TokenValidator.isAccessTokenValid()) {
+        const accessToken = tokenStore.getAccessToken();
+        if (accessToken) {
+          const decoded = decodeJwtPayload(accessToken);
+          if (decoded.userId && decoded.email) {
+            setToken(accessToken);
+            setUserInfo(decoded);
+            return true;
+          }
+        }
+      }
+      const refreshToken = tokenStore.getRefreshToken()
+      if (!refreshToken) {
+        return false;
+      }
+      console.log("refreshing token" , refreshToken)
+      const response = await axios.get(
+        `${apiInstance.defaults.baseURL}/auth/refresh?refreshToken=${refreshToken}`,
+        { headers: { 'Content-Type': 'application/json' } },
+      )
+      console.log("response" , response)
+      if (response.status === 200) {
+        const {accessToken , refreshToken} = response.data.data;
+        tokenStore.setTokens(accessToken, refreshToken);
+        setToken(accessToken);
+        return true;
       }
 
-      return { isValid: true, user: decoded };
+
+
+     
+
+      // No valid tokens
+      tokenStore.removeTokens();
+      return false;
     } catch (error) {
-      console.error('Token validation error:', error);
-      return { isValid: false };
+      console.error('Auth setup error:', error);
+      tokenStore.removeTokens();
+      return false;
     }
   };
 
@@ -63,19 +92,12 @@ export const SplashScreen: React.FC = () => {
       setCurrentStep('Checking authentication...');
       setProgress(25);
 
-      const accessToken = tokenStore.getAccessToken();
+      const isAuthenticated =await validateAndSetupAuth();
 
-      if (accessToken) {
-        const validation = validateJwtToken(accessToken);
-        if (validation.isValid && validation.user) {
-          // Set authentication state
-          setToken(accessToken);
-          setUserInfo(validation.user);
-        } else {
-          // Token is invalid, clear it
-          tokenStore.setToken('access_token', '');
-          tokenStore.setToken('refresh_token', '');
-        }
+      if (isAuthenticated) {
+        console.log('User is authenticated');
+      } else {
+        console.log('User is not authenticated');
       }
 
       // Step 2: Location Services Setup

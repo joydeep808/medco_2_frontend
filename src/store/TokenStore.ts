@@ -22,6 +22,10 @@ class TokenStore{
     removeTokens(){
         this.mmkv.clearAll();
     }
+    setTokens(accessToken:string , refreshToken:string){
+        this.mmkv.set("access_token" , accessToken)
+        this.mmkv.set("refresh_token" , refreshToken)
+    }
 }
 
 const tokenStore = new TokenStore();

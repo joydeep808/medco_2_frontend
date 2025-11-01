@@ -1,10 +1,18 @@
 /**
  * Checkout Screen
- * Complete checkout flow with address selection, payment, and order placement
+ * Enhanced checkout flow with detailed breakdown and beautiful UI
  */
 
 import React, { useState, useEffect } from 'react';
-import { View, StyleSheet, StatusBar, ScrollView, Alert } from 'react-native';
+import {
+  View,
+  StyleSheet,
+  StatusBar,
+  ScrollView,
+  Alert,
+  Image,
+  TouchableOpacity,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRoute, RouteProp } from '@react-navigation/native';
 import {
@@ -14,104 +22,26 @@ import {
   Button,
   Card,
   Row,
-  Column,
   spacing,
   colors,
   borderRadius,
   shadows,
 } from '@components';
-import { useCartStore } from '@store/CartStore';
-import { getRequest, postRequest } from '@utils/AxiosUtil';
-import { ApiResponse } from '@interfaces/response/common';
-import checkoutService, { CheckoutRequest } from '@services/CheckoutService';
+import useCartStore from '@store/CartStore.new';
+import { postRequest } from '@utils/AxiosUtil';
 import { navigate, goBack } from '@utils/NavigationUtils';
 
 // Razorpay integration
 import RazorpayCheckout from 'react-native-razorpay';
-import OrderSummary from '@components/Checkout/OrderSummary';
-import PrescriptionUpload from '@components/Checkout/PrescriptionUpload';
-import DeliverySlotSelector from '@components/Checkout/DeliverySlotSelector';
-import PaymentMethods from '@components/Checkout/PaymentMethods';
-import AddressSelector from '@components/Checkout/AddressSelector';
-
-interface Address {
-  id: string;
-  label: string;
-  street: string;
-  area: string;
-  city: string;
-  state: string;
-  pincode: string;
-  landmark?: string;
-  latitude: number;
-  longitude: number;
-  type: 'HOME' | 'WORK' | 'OTHER';
-  isDefault: boolean;
-  deliveryInstructions?: string;
-}
-
-interface CartData {
-  id: number;
-  userId: number;
-  items: Array<{
-    id: number;
-    medicineVariantId: number;
-    medicineName: string;
-    medicineImage: string;
-    variantName: string;
-    pharmacyId: number;
-    pharmacyName: string;
-    quantity: number;
-    mrp: number;
-    sellingPrice: number;
-    totalMrp: number;
-    totalPrice: number;
-    discount: number;
-    totalDiscount: number;
-    gstRate: number;
-    gstAmount: number;
-    itemFinalAmount: number;
-    savings: number;
-    stockQuantity: number;
-    isAvailable: boolean;
-  }>;
-  subtotal: number;
-  totalMrp: number;
-  totalDiscount: number;
-  totalQuantity: number;
-  couponCode?: string;
-  couponDiscount: number;
-  finalAmount: number;
-  gstAmount: number;
-  deliveryCharge: number;
-  minOrderAmount: number;
-  isFreeDeliveryEligible: boolean;
-  totalSavings: number;
-}
 
 interface CheckoutResponse {
   orderId: string;
   orderNumber: string;
   pharmacyId: number;
   pharmacyName: string;
-  subtotal: number;
-  deliveryFee: number;
-  packagingFee: number;
-  cgst: number;
-  sgst: number;
   totalAmount: number;
-  couponDiscount: number;
-  offerDiscount: number;
-  couponCode?: string;
-  totalDiscount: number;
-  paymentGatewayOrderId: string;
   razorpayOrderId: string;
   paymentStatus: string;
-  orderDate: number;
-  estimatedDeliveryTime: number;
-  deliverySlot: string;
-  deliveryInstructions?: string;
-  specialInstructions?: string;
 }
 
 type CheckoutScreenRouteProp = RouteProp<
@@ -124,22 +54,12 @@ export const CheckoutScreen: React.FC = () => {
   const { pharmacyId } = route.params;
 
   const { carts } = useCartStore();
-  const cart = carts[pharmacyId];
+  const cart = carts[parseInt(pharmacyId)];
 
-  const [addresses, setAddresses] = useState<Address[]>([]);
-  const [selectedAddress, setSelectedAddress] = useState<Address | null>(null);
-  const [cartData, setCartData] = useState<CartData | null>(null);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<
     'RAZORPAY' | 'COD'
   >('RAZORPAY');
-  const [selectedDeliverySlot, setSelectedDeliverySlot] = useState<string>('');
-  const [deliveryInstructions, setDeliveryInstructions] = useState<string>('');
-  const [specialInstructions, setSpecialInstructions] = useState<string>('');
-  const [prescriptionImages, setPrescriptionImages] = useState<string[]>([]);
-
-  const [loading, setLoading] = useState(true);
   const [placing, setPlacing] = useState(false);
-  const [validatingCart, setValidatingCart] = useState(false);
 
   useEffect(() => {
     if (!cart || cart.items.length === 0) {
@@ -150,156 +70,16 @@ export const CheckoutScreen: React.FC = () => {
       );
       return;
     }
-
-    fetchInitialData();
-  }, []);
-
-  const fetchInitialData = async () => {
-    try {
-      setLoading(true);
-      await Promise.all([fetchAddresses(), fetchCartData(), validateCart()]);
-    } catch (error) {
-      console.error('Error fetching initial data:', error);
-      Alert.alert('Error', 'Failed to load checkout data. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchAddresses = async () => {
-    try {
-      const response = await getRequest<
-        ApiResponse<{
-          content: Address[];
-          pagination: any;
-        }>
-      >('/addresses?page=0&size=50');
-
-      if (response.success) {
-        setAddresses(response.data.content);
-        const defaultAddress = response.data.content.find(
-          addr => addr.isDefault,
-        );
-        if (defaultAddress) {
-          setSelectedAddress(defaultAddress);
-        } else if (response.data.content.length > 0) {
-          setSelectedAddress(response.data.content[0]);
-        }
-      }
-    } catch (error) {
-      console.error('Error fetching addresses:', error);
-    }
-  };
-
-  const fetchCartData = async () => {
-    try {
-      // Find cart ID from local cart data
-      const cartId = cart.items[0]?.id; // Assuming cart has an ID
-      if (!cartId) return;
-
-      const response = await getRequest<ApiResponse<CartData>>(
-        `/cart/${cartId}`,
-      );
-
-      if (response.success) {
-        setCartData(response.data);
-      }
-    } catch (error) {
-      console.error('Error fetching cart data:', error);
-      // Fallback to local cart data
-      const fallbackCartData: CartData = {
-        id: parseInt(pharmacyId),
-        userId: 1, // This should come from auth store
-        items: cart.items.map(item => ({
-          id: parseInt(item.id),
-          medicineVariantId: parseInt(item.medicineId),
-          medicineName: item.name,
-          medicineImage: item.image || '',
-          variantName: `${item.strength} ${item.form}`,
-          pharmacyId: parseInt(item.pharmacyId),
-          pharmacyName: item.pharmacyName,
-          quantity: item.quantity,
-          mrp: item.mrp,
-          sellingPrice: item.price,
-          totalMrp: item.mrp * item.quantity,
-          totalPrice: item.price * item.quantity,
-          discount: item.discount,
-          totalDiscount: (item.mrp - item.price) * item.quantity,
-          gstRate: 12,
-          gstAmount: item.price * item.quantity * 0.12,
-          itemFinalAmount: item.price * item.quantity * 1.12,
-          savings: (item.mrp - item.price) * item.quantity,
-          stockQuantity: 100, // Default
-          isAvailable: item.inStock,
-        })),
-        subtotal: cart.subtotal,
-        totalMrp: cart.subtotal + cart.discount,
-        totalDiscount: cart.discount,
-        totalQuantity: cart.items.reduce((sum, item) => sum + item.quantity, 0),
-        couponDiscount: 0,
-        finalAmount: cart.total,
-        gstAmount: cart.taxes,
-        deliveryCharge: cart.deliveryFee,
-        minOrderAmount: 100,
-        isFreeDeliveryEligible: cart.deliveryFee === 0,
-        totalSavings: cart.discount,
-      };
-      setCartData(fallbackCartData);
-    }
-  };
-
-  const validateCart = async () => {
-    try {
-      setValidatingCart(true);
-      const cartId = cart.items[0]?.id;
-      if (!cartId) return;
-
-      const response = await checkoutService.validateCart(parseInt(cartId));
-
-      if (response.success && !response.data.isValid) {
-        Alert.alert(
-          'Cart Validation',
-          `Some items in your cart need attention:\n${response.data.errors.join(
-            '\n',
-          )}`,
-          [
-            { text: 'Update Cart', onPress: () => goBack() },
-            { text: 'Continue', style: 'cancel' },
-          ],
-        );
-      }
-    } catch (error) {
-      console.error('Error validating cart:', error);
-    } finally {
-      setValidatingCart(false);
-    }
-  };
+  }, [cart]);
 
   const handlePlaceOrder = async () => {
-    if (!selectedAddress) {
-      Alert.alert('Address Required', 'Please select a delivery address.');
-      return;
-    }
-
-    // Check if prescription is required
-    const requiresPrescription = cart.items.some(
-      item => item.requiresPrescription,
-    );
-    if (requiresPrescription && prescriptionImages.length === 0) {
-      Alert.alert(
-        'Prescription Required',
-        'Please upload prescription for prescription medicines.',
-      );
-      return;
-    }
-
     try {
       setPlacing(true);
 
-      // Simplified checkout data as per your requirement
+      // Simplified checkout data - only cartId and deliveryAddressId required
       const checkoutData = {
-        deliveryAddressId: selectedAddress.id,
-        cartId: cartData?.id || parseInt(pharmacyId),
+        deliveryAddressId: 'd14cedb8-b9f9-4df7-b0e1-109a4aefc0e4',
+        cartId: cart.id,
       };
 
       const response = await postRequest<CheckoutResponse>(
@@ -307,7 +87,7 @@ export const CheckoutScreen: React.FC = () => {
         checkoutData,
       );
 
-      if (response.success) {
+      if (response.data) {
         if (selectedPaymentMethod === 'RAZORPAY') {
           await handleRazorpayPayment(response.data);
         } else {
@@ -340,40 +120,23 @@ export const CheckoutScreen: React.FC = () => {
       description: `Order ${orderData.orderNumber}`,
       currency: 'INR',
       key: 'rzp_test_hzM4YnSc7B4d2b', // Your Razorpay key
-      amount: 0, // Amount will be auto-fetched from order_id
+      amount: orderData.totalAmount * 100, // Amount in paise
       order_id: orderData.razorpayOrderId,
       name: 'MedCo',
       prefill: {
-        email: 'customer@example.com', // Get from user profile
-        contact: '9999999999', // Get from user profile
-        name: 'Customer Name', // Get from user profile
-      },
-      notes: {
-        address: 'Corporate Office',
+        email: 'customer@example.com',
+        contact: '+919999999999',
+        name: 'Customer Name',
       },
       theme: {
         color: '#3399cc',
-      },
-      modal: {
-        ondismiss: function () {
-          Alert.alert(
-            'Payment Cancelled',
-            'You cancelled the payment. Your order is still pending.',
-          );
-        },
       },
     };
 
     try {
       const data = await RazorpayCheckout.open(options);
 
-      // Payment successful, verify with backend
-      await verifyPayment({
-        razorpay_order_id: data.razorpay_order_id,
-        razorpay_payment_id: data.razorpay_payment_id,
-        razorpay_signature: data.razorpay_signature,
-      });
-
+      // Payment successful
       Alert.alert(
         'Payment Successful!',
         `Your order ${orderData.orderNumber} has been placed successfully.`,
@@ -404,47 +167,13 @@ export const CheckoutScreen: React.FC = () => {
     }
   };
 
-  const verifyPayment = async (paymentData: {
-    razorpay_order_id: string;
-    razorpay_payment_id: string;
-    razorpay_signature: string;
-  }) => {
-    try {
-      const response = await postRequest(
-        '/orders/verify-payment',
-        paymentData,
-      );
-
-      if (!response.success) {
-        throw new Error('Payment verification failed');
-      }
-    } catch (error) {
-      console.error('Payment verification error:', error);
-      Alert.alert(
-        'Verification Failed',
-        'Payment verification failed. Please contact support.',
-      );
-    }
-  };
-
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" backgroundColor="#fff" />
-        <View style={styles.loadingContainer}>
-          <BodyText color="secondary">Loading checkout...</BodyText>
-        </View>
-      </SafeAreaView>
-    );
-  }
-
-  if (!cartData) {
+  if (!cart) {
     return (
       <SafeAreaView style={styles.container}>
         <StatusBar barStyle="dark-content" backgroundColor="#fff" />
         <View style={styles.errorContainer}>
-          <BodyText color="secondary">Failed to load cart data</BodyText>
-          <Button title="Retry" variant="primary" onPress={fetchInitialData} />
+          <BodyText color="secondary">Cart not found</BodyText>
+          <Button title="Go Back" variant="primary" onPress={goBack} />
         </View>
       </SafeAreaView>
     );
@@ -469,46 +198,205 @@ export const CheckoutScreen: React.FC = () => {
       </View>
 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
-        {/* Address Selection */}
-        <AddressSelector
-          addresses={addresses}
-          selectedAddress={selectedAddress}
-          onAddressSelect={setSelectedAddress}
-          onAddNewAddress={() => {
-            // Navigate to add address screen
-            console.log('Add new address');
-          }}
-        />
+        {/* Pharmacy Info */}
+        <Card style={styles.section}>
+          <Row style={styles.pharmacyHeader}>
+            <View style={styles.pharmacyIcon}>
+              <BodyText style={styles.pharmacyIconText}>🏥</BodyText>
+            </View>
+            <View style={styles.pharmacyInfo}>
+              <Heading3 color="primary">
+                {cart.items[0]?.pharmacyName || 'Pharmacy'}
+              </Heading3>
+              <BodyText color="secondary" size="sm">
+                Delivering to your location
+              </BodyText>
+            </View>
+          </Row>
+        </Card>
 
-        {/* Delivery Slot Selection */}
-        <DeliverySlotSelector
-          selectedSlot={selectedDeliverySlot}
-          onSlotSelect={setSelectedDeliverySlot}
-          deliveryInstructions={deliveryInstructions}
-          onInstructionsChange={setDeliveryInstructions}
-        />
+        {/* Order Items */}
+        <Card style={styles.section}>
+          <Heading2 style={styles.sectionTitle}>
+            Order Items ({cart.totalQuantity})
+          </Heading2>
+          {cart.items.map((item, index) => (
+            <View key={index} style={styles.orderItem}>
+              <Row style={styles.itemRow}>
+                <View style={styles.itemImageContainer}>
+                  <Image
+                    source={{
+                      uri:
+                        item.medicineImage || 'https://via.placeholder.com/50',
+                    }}
+                    style={styles.itemImage}
+                    defaultSource={{ uri: 'https://via.placeholder.com/50' }}
+                  />
+                </View>
+                <View style={styles.itemDetails}>
+                  <BodyText weight="medium">{item.medicineName}</BodyText>
+                  <BodyText color="secondary" size="sm">
+                    {item.variantName}
+                  </BodyText>
+                  <Row style={styles.itemPricing}>
+                    <BodyText size="sm" color="secondary">
+                      Qty: {item.quantity}
+                    </BodyText>
+                    <BodyText weight="medium">
+                      ₹{item.totalPrice.toFixed(0)}
+                    </BodyText>
+                  </Row>
+                </View>
+              </Row>
+            </View>
+          ))}
+        </Card>
 
-        {/* Prescription Upload */}
-        {cart.items.some(item => item.requiresPrescription) && (
-          <PrescriptionUpload
-            prescriptionImages={prescriptionImages}
-            onImagesChange={setPrescriptionImages}
-          />
-        )}
+        {/* Delivery Address */}
+        <Card style={styles.section}>
+          <Row style={styles.addressHeader}>
+            <View style={styles.addressIcon}>
+              <BodyText style={styles.addressIconText}>📍</BodyText>
+            </View>
+            <View style={styles.addressInfo}>
+              <Heading3 color="primary">Delivery Address</Heading3>
+              <BodyText color="secondary" size="sm">
+                123 Main Street, Downtown
+              </BodyText>
+              <BodyText color="secondary" size="sm">
+                City, State - 12345
+              </BodyText>
+              <BodyText color="secondary" size="sm">
+                Landmark: Near Central Park
+              </BodyText>
+            </View>
+          </Row>
+          <TouchableOpacity style={styles.changeAddressButton}>
+            <BodyText color="primary" size="sm" weight="medium">
+              Change Address
+            </BodyText>
+          </TouchableOpacity>
+        </Card>
 
-        {/* Order Summary */}
-        <OrderSummary
-          cartData={cartData}
-          specialInstructions={specialInstructions}
-          onSpecialInstructionsChange={setSpecialInstructions}
-        />
+        {/* Bill Details */}
+        <Card style={styles.section}>
+          <Heading2 style={styles.sectionTitle}>Bill Details</Heading2>
+
+          <View style={styles.billRow}>
+            <BodyText>Item Total</BodyText>
+            <BodyText>₹{cart.subtotal.toFixed(0)}</BodyText>
+          </View>
+
+          <View style={styles.billRow}>
+            <BodyText>MRP Total</BodyText>
+            <BodyText color="secondary" style={styles.strikethrough}>
+              ₹{(cart.subtotal * 1.2).toFixed(0)}
+            </BodyText>
+          </View>
+
+          <View style={styles.billRow}>
+            <BodyText color="success">You Save</BodyText>
+            <BodyText color="success">
+              -₹{(cart.subtotal * 0.2).toFixed(0)}
+            </BodyText>
+          </View>
+
+          <View style={styles.billRow}>
+            <BodyText>Delivery Fee</BodyText>
+            <BodyText>
+              {cart.isFreeDeliveryEligible ? (
+                <BodyText color="success">FREE</BodyText>
+              ) : (
+                `₹${cart.deliveryCharge.toFixed(0)}`
+              )}
+            </BodyText>
+          </View>
+
+          <View style={styles.billRow}>
+            <BodyText>Packaging Fee</BodyText>
+            <BodyText>₹5</BodyText>
+          </View>
+
+          <View style={styles.billRow}>
+            <BodyText>CGST (6%)</BodyText>
+            <BodyText>₹{(cart.subtotal * 0.06).toFixed(0)}</BodyText>
+          </View>
+
+          <View style={styles.billRow}>
+            <BodyText>SGST (6%)</BodyText>
+            <BodyText>₹{(cart.subtotal * 0.06).toFixed(0)}</BodyText>
+          </View>
+
+          <View style={[styles.billRow, styles.totalRow]}>
+            <Heading2 color="primary">Total Amount</Heading2>
+            <Heading2 color="primary">
+              ₹{(cart.finalAmount + 5 + cart.subtotal * 0.12).toFixed(0)}
+            </Heading2>
+          </View>
+
+          <View style={styles.savingsHighlight}>
+            <BodyText color="success" weight="medium" size="sm">
+              🎉 You're saving ₹{(cart.subtotal * 0.2).toFixed(0)} on this
+              order!
+            </BodyText>
+          </View>
+        </Card>
 
         {/* Payment Methods */}
-        <PaymentMethods
-          selectedMethod={selectedPaymentMethod}
-          onMethodSelect={setSelectedPaymentMethod}
-          totalAmount={cartData.finalAmount}
-        />
+        <Card style={styles.section}>
+          <Heading2 style={styles.sectionTitle}>Payment Method</Heading2>
+
+          <TouchableOpacity
+            style={[
+              styles.paymentOption,
+              selectedPaymentMethod === 'RAZORPAY' &&
+                styles.selectedPaymentOption,
+            ]}
+            onPress={() => setSelectedPaymentMethod('RAZORPAY')}
+          >
+            <Row style={styles.paymentRow}>
+              <View style={styles.paymentIcon}>
+                <BodyText style={styles.paymentIconText}>💳</BodyText>
+              </View>
+              <View style={styles.paymentDetails}>
+                <BodyText weight="medium">Online Payment</BodyText>
+                <BodyText color="secondary" size="sm">
+                  Pay using UPI, Cards, Net Banking
+                </BodyText>
+              </View>
+              <View style={styles.radioButton}>
+                {selectedPaymentMethod === 'RAZORPAY' && (
+                  <View style={styles.radioSelected} />
+                )}
+              </View>
+            </Row>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.paymentOption,
+              selectedPaymentMethod === 'COD' && styles.selectedPaymentOption,
+            ]}
+            onPress={() => setSelectedPaymentMethod('COD')}
+          >
+            <Row style={styles.paymentRow}>
+              <View style={styles.paymentIcon}>
+                <BodyText style={styles.paymentIconText}>💰</BodyText>
+              </View>
+              <View style={styles.paymentDetails}>
+                <BodyText weight="medium">Cash on Delivery</BodyText>
+                <BodyText color="secondary" size="sm">
+                  Pay when your order arrives
+                </BodyText>
+              </View>
+              <View style={styles.radioButton}>
+                {selectedPaymentMethod === 'COD' && (
+                  <View style={styles.radioSelected} />
+                )}
+              </View>
+            </Row>
+          </TouchableOpacity>
+        </Card>
 
         <View style={styles.bottomSpacing} />
       </ScrollView>
@@ -519,13 +407,13 @@ export const CheckoutScreen: React.FC = () => {
           title={
             placing
               ? 'Placing Order...'
-              : `Place Order • ₹${cartData.finalAmount.toFixed(0)}`
+              : `Place Order • ₹${cart.finalAmount.toFixed(0)}`
           }
           variant="primary"
           size="lg"
           style={styles.placeOrderButton}
           onPress={handlePlaceOrder}
-          disabled={placing || validatingCart}
+          disabled={placing}
           loading={placing}
         />
       </View>
@@ -537,11 +425,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: colors.light.background,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
   },
   errorContainer: {
     flex: 1,
@@ -565,13 +448,173 @@ const styles = StyleSheet.create({
     paddingHorizontal: 0,
   },
   headerSpacer: {
-    width: 60, // Same width as back button for centering
+    width: 60,
   },
   content: {
     flex: 1,
   },
+  section: {
+    margin: spacing.md,
+    padding: spacing.lg,
+  },
+  sectionTitle: {
+    marginBottom: spacing.md,
+    color: colors.primary[700],
+  },
+
+  // Pharmacy Header
+  pharmacyHeader: {
+    alignItems: 'center',
+  },
+  pharmacyIcon: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: colors.primary[50],
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
+  },
+  pharmacyIconText: {
+    fontSize: 24,
+  },
+  pharmacyInfo: {
+    flex: 1,
+  },
+
+  // Order Items
+  orderItem: {
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.light.border,
+  },
+  itemRow: {
+    alignItems: 'center',
+  },
+  itemImageContainer: {
+    width: 50,
+    height: 50,
+    borderRadius: borderRadius.md,
+    backgroundColor: colors.light.surface,
+    marginRight: spacing.md,
+    overflow: 'hidden',
+  },
+  itemImage: {
+    width: '100%',
+    height: '100%',
+  },
+  itemDetails: {
+    flex: 1,
+  },
+  itemPricing: {
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: spacing.xs,
+  },
+
+  // Address Section
+  addressHeader: {
+    alignItems: 'flex-start',
+    marginBottom: spacing.md,
+  },
+  addressIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.success[50],
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
+  },
+  addressIconText: {
+    fontSize: 20,
+  },
+  addressInfo: {
+    flex: 1,
+  },
+  changeAddressButton: {
+    alignSelf: 'flex-end',
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.sm,
+  },
+
+  // Bill Details
+  billRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: spacing.sm,
+  },
+  strikethrough: {
+    textDecorationLine: 'line-through',
+  },
+  totalRow: {
+    borderTopWidth: 2,
+    borderTopColor: colors.primary[200],
+    paddingTop: spacing.md,
+    marginTop: spacing.md,
+    backgroundColor: colors.primary[25],
+    marginHorizontal: -spacing.lg,
+    paddingHorizontal: spacing.lg,
+    borderRadius: borderRadius.md,
+  },
+  savingsHighlight: {
+    backgroundColor: colors.success[50],
+    padding: spacing.md,
+    borderRadius: borderRadius.md,
+    marginTop: spacing.md,
+    alignItems: 'center',
+  },
+
+  // Payment Methods
+  paymentOption: {
+    borderWidth: 2,
+    borderColor: colors.light.border,
+    borderRadius: borderRadius.lg,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+    backgroundColor: colors.white,
+  },
+  selectedPaymentOption: {
+    borderColor: colors.primary[500],
+    backgroundColor: colors.primary[25],
+  },
+  paymentRow: {
+    alignItems: 'center',
+  },
+  paymentIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.light.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: spacing.md,
+  },
+  paymentIconText: {
+    fontSize: 20,
+  },
+  paymentDetails: {
+    flex: 1,
+  },
+  radioButton: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: colors.light.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  radioSelected: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: colors.primary[500],
+  },
+
   bottomSpacing: {
-    height: 100, // Space for fixed button
+    height: 100,
   },
   checkoutContainer: {
     backgroundColor: colors.white,
@@ -585,11 +628,6 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.lg,
     borderRadius: borderRadius.lg,
     ...shadows.md,
-  },
-  placeOrderText: {
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
   },
 });
 

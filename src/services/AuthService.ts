@@ -348,7 +348,6 @@ export class AuthService {
         LoginResponse,
         { phone: string; otp: string }
       >('/auth/login', { phone, otp });
-
       if (response.success) {
         // Store tokens
         tokenStore.setToken('access_token', response.data.accessToken);

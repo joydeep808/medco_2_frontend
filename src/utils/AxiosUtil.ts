@@ -1,5 +1,6 @@
 import { apiInstance } from '@config/_axios/AxiosConfig';
 import { ApiResponse } from '@interfaces/response/common';
+import { showErrorToast } from '@components/Toast/ToastManager';
 import axios, { AxiosError, AxiosResponse } from 'axios';
 
 export function AxiosErrorHandler(error: unknown): ApiResponse<any> {
@@ -57,24 +58,41 @@ export function handleApiResponse<T>(
   }
 
   return {
-    ...response.data,
+    ...response,
   };
 }
 
 // Example typed API call function
-export async function getRequest<T>(url: string) {
+export async function getRequest<T>(url: string): Promise<ApiResponse<T>> {
   try {
-    return await apiInstance.get<ApiResponse<T>>(url);
+    const response = await apiInstance.get<ApiResponse<T>>(url);
+    return handleApiResponse(response);
   } catch (error) {
-    return AxiosErrorHandler(error);
+    const errorResponse = AxiosErrorHandler(error);
+    // Show toast for network/server errors, but not for auth errors (handled by interceptor)
+    if (axios.isAxiosError(error) && error.response?.status !== 401) {
+      showErrorToast(errorResponse.message);
+    }
+    return errorResponse;
   }
 }
 
-export async function postRequest<T, D>(url: string, data: D) {
+export async function postRequest<T, D>(
+  url: string,
+  data: D,
+): Promise<ApiResponse<T>> {
   try {
-    return await apiInstance.post<ApiResponse<T>>(url, data);
+    const response = await apiInstance.post<ApiResponse<T>>(url, data);
+    const result =  handleApiResponse(response);
+    console.log("result" , response)
+    return result;
   } catch (error) {
-    return AxiosErrorHandler(error);
+    const errorResponse = AxiosErrorHandler(error);
+    // Show toast for network/server errors, but not for auth errors (handled by interceptor)
+    if (axios.isAxiosError(error) && error.response?.status !== 401) {
+      showErrorToast(errorResponse.message);
+    }
+    return errorResponse;
   }
 }
 

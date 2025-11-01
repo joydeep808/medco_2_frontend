@@ -3,6 +3,7 @@ import { JwtTokenUser } from '@interfaces/response/common';
 import { decodeJwtPayload } from '@utils/JwtDecoder';
 import { create } from 'zustand';
 import tokenStore from './TokenStore';
+import { useDeviceTokenStore } from './DeviceTokenStore';
 
 export interface AuthState {
   token: string | null;
@@ -45,6 +46,9 @@ export function removeToken() {
     useAuthStore.getState().setIsUserLoggedIn(false),
     useAuthStore.getState().setUser(null);
   apiInstance.defaults.headers.common['accessToken'] = '';
+
+  // Clear device token registration status using Zustand
+  useDeviceTokenStore.getState().clearDeviceToken();
 }
 
 export function setPayload(payloadInfo: JwtTokenUser | null) {

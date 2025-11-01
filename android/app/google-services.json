@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "440316295347",
+    "project_id": "medco-ed667",
+    "storage_bucket": "medco-ed667.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:440316295347:android:434b6f0551255a5167d8c6",
+        "android_client_info": {
+          "package_name": "com.medco.medco"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBcoQcdZ17nlN9BTkha9ZlFltAb3b3a8nE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

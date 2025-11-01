@@ -171,7 +171,7 @@ const OrderScreen: React.FC = () => {
           title="View Details"
           size="sm"
           onPress={() =>
-            navigate('OrderDetails', { orderNumber: item.orderNumber })
+            navigate('OrderDetailedScreen', { orderId: item.orderNumber })
           }
         />
       </View>

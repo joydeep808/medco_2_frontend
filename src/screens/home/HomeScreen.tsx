@@ -8,7 +8,7 @@ import {
   TouchableOpacity,
   Image,
 } from 'react-native';
-import { BodyText, Heading2, Button, spacing, borderRadius } from '@components';
+import { BodyText, Heading2, Button, spacing, borderRadius, Heading4 } from '@components';
 import { ThemeManager, createThemedStyles } from '../../styles/colors';
 import {
   ShadowSystem,
@@ -287,9 +287,9 @@ export const HomeScreen: React.FC = () => {
         {/* Nearby Pharmacies */}
         <View style={styles(theme).section}>
           <View style={styles(theme).sectionHeader}>
-            <Heading2 color="primary">
+            <Heading4 color="primary" size='md'>
               Nearby Pharmacies ({nearbyPharmacies.length})
-            </Heading2>
+            </Heading4>
             <View style={styles(theme).headerActions}>
               <Button
                 title="Refresh"

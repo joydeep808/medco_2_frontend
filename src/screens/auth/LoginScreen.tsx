@@ -1,6 +1,6 @@
 /**
  * Login Screen
- * OTP-based authentication with proper keyboard handling
+ * Simple OTP-based authentication
  */
 
 import React, { useState, useEffect } from 'react';
@@ -19,25 +19,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   BodyText,
   Heading2,
-  Heading3,
-  Typography,
-  Caption,
   Button,
   Card,
-  Row,
   Column,
   spacing,
   colors,
   borderRadius,
   shadows,
-  typography,
   Input,
 } from '@components';
 import AuthService from '@services/AuthService';
 import { navigate } from '@utils/NavigationUtils';
-import { useAuthStore, setToken as setGlobalToken } from '@store/AuthStore';
-
-// Login interfaces are now in AuthService
+import { useDeviceToken } from '../../hooks/useDeviceToken';
 
 export const LoginScreen: React.FC = () => {
   const [phone, setPhone] = useState('');
@@ -47,7 +40,8 @@ export const LoginScreen: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
-  const { setUser, setToken } = useAuthStore();
+
+  const { registerDeviceToken } = useDeviceToken();
 
   // Timer for resend OTP
   useEffect(() => {
@@ -143,9 +137,15 @@ export const LoginScreen: React.FC = () => {
       console.log(response);
       if (response.success && response.data) {
         // AuthService already handles token storage and user state
+
+        // Register device token for push notifications
+        registerDeviceToken().catch((error: any) => {
+          console.error('Failed to register device token:', error);
+          // Don't block login if device token registration fails
+        });
+
         // Navigate to home screen
         navigate('HomeScreen');
-        Alert.alert('Success', 'Login successful!');
       } else {
         Alert.alert('Login Failed', response.message || 'Invalid OTP');
       }
@@ -199,62 +199,79 @@ export const LoginScreen: React.FC = () => {
             <View style={styles.content}>
               {/* Header */}
               <View style={styles.header}>
-                <Heading2 color="primary" style={styles.title}>
-                  Welcome to MedCo
-                </Heading2>
-                <BodyText color="secondary" style={styles.subtitle}>
+                <Heading2 style={styles.title}>Welcome to MedCo</Heading2>
+                <BodyText style={styles.subtitle}>
                   {otpSent
-                    ? 'Enter the OTP sent to your phone'
-                    : 'Enter your phone number to continue'}
+                    ? 'Enter the 6-digit OTP sent to your phone'
+                    : 'Login with your phone number'}
                 </BodyText>
               </View>
 
               {/* Form Card */}
               <Card style={styles.formCard}>
-                <Column gap="lg">
+                <Column gap="xl">
                   {/* Phone Input */}
-                  <Input
-                    label="Phone Number"
-                    value={phone}
-                    onChangeText={handlePhoneChange}
-                    placeholder="Enter 10-digit phone number"
-                    keyboardType="phone-pad"
-                    maxLength={10}
-                    errorText={phoneError}
-                    state={phoneError ? 'error' : 'default'}
-                    editable={!otpSent}
-                  />
+                  <View>
+                    <Input
+                      label="Phone Number"
+                      value={phone}
+                      onChangeText={handlePhoneChange}
+                      placeholder="10-digit mobile number"
+                      keyboardType="phone-pad"
+                      maxLength={10}
+                      errorText={phoneError}
+                      state={phoneError ? 'error' : 'default'}
+                      editable={!otpSent}
+                    />
+                    {otpSent && (
+                      <Button
+                        title="Change Number"
+                        variant="ghost"
+                        size="sm"
+                        onPress={() => {
+                          setOtpSent(false);
+                          setOtp('');
+                          setOtpError('');
+                          setResendTimer(0);
+                        }}
+                        style={styles.changeNumberBtn}
+                      />
+                    )}
+                  </View>
 
                   {/* OTP Input - Only show when OTP is sent */}
                   {otpSent && (
-                    <Input
-                      label="OTP"
-                      value={otp}
-                      onChangeText={handleOtpChange}
-                      placeholder="Enter 6-digit OTP"
-                      keyboardType="number-pad"
-                      maxLength={6}
-                      errorText={otpError}
-                      state={otpError ? 'error' : 'default'}
-                    />
-                  )}
-
-                  {/* Resend OTP */}
-                  {otpSent && (
-                    <Row justify="space-between" align="center">
-                      <BodyText color="secondary">Didn't receive OTP?</BodyText>
-                      <Button
-                        title={
-                          resendTimer > 0
-                            ? `Resend in ${resendTimer}s`
-                            : 'Resend OTP'
-                        }
-                        variant="ghost"
-                        size="sm"
-                        onPress={handleResendOtp}
-                        disabled={resendTimer > 0 || isLoading}
+                    <>
+                      <Input
+                        label="Enter OTP"
+                        value={otp}
+                        onChangeText={handleOtpChange}
+                        placeholder="6-digit code"
+                        keyboardType="number-pad"
+                        maxLength={6}
+                        errorText={otpError}
+                        state={otpError ? 'error' : 'default'}
+                        autoFocus
                       />
-                    </Row>
+
+                      {/* Resend OTP */}
+                      <View style={styles.resendContainer}>
+                        <BodyText style={styles.resendText}>
+                          Didn't receive the code?
+                        </BodyText>
+                        <Button
+                          title={
+                            resendTimer > 0
+                              ? `Resend in ${resendTimer}s`
+                              : 'Resend OTP'
+                          }
+                          variant="ghost"
+                          size="sm"
+                          onPress={handleResendOtp}
+                          disabled={resendTimer > 0 || isLoading}
+                        />
+                      </View>
+                    </>
                   )}
 
                   {/* Action Button */}
@@ -272,40 +289,23 @@ export const LoginScreen: React.FC = () => {
                     loading={isLoading}
                     disabled={isLoading}
                     fullWidth
+                    size="lg"
                   />
-
-                  {/* Change Phone Number */}
-                  {otpSent && (
-                    <Button
-                      title="Change Phone Number"
-                      variant="ghost"
-                      size="sm"
-                      onPress={() => {
-                        setOtpSent(false);
-                        setOtp('');
-                        setOtpError('');
-                        setResendTimer(0);
-                      }}
-                    />
-                  )}
                 </Column>
               </Card>
 
               {/* Sign Up Link */}
-              <Row
-                justify="center"
-                align="center"
-                gap="sm"
-                style={styles.signupRow}
-              >
-                <BodyText color="secondary">Don't have an account?</BodyText>
+              <View style={styles.signupContainer}>
+                <BodyText style={styles.signupText}>
+                  Don't have an account?
+                </BodyText>
                 <Button
                   title="Sign Up"
                   variant="ghost"
-                  size="sm"
+                  size="md"
                   onPress={handleSignUp}
                 />
-              </Row>
+              </View>
             </View>
           </ScrollView>
         </TouchableWithoutFeedback>
@@ -325,12 +325,15 @@ const styles = StyleSheet.create({
   scrollContainer: {
     flexGrow: 1,
     justifyContent: 'center',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.xl,
     paddingVertical: spacing.xxl,
   },
   content: {
     flex: 1,
     justifyContent: 'center',
+    maxWidth: 400,
+    width: '100%',
+    alignSelf: 'center',
   },
   header: {
     alignItems: 'center',
@@ -338,27 +341,50 @@ const styles = StyleSheet.create({
   },
   title: {
     textAlign: 'center',
-    marginBottom: spacing.sm,
+    marginBottom: spacing.md,
+    fontSize: 28,
+    fontWeight: '700',
     color: colors.primary[600],
   },
   subtitle: {
     textAlign: 'center',
-    paddingHorizontal: spacing.lg,
+    fontSize: 16,
     color: colors.light.textSecondary,
+    lineHeight: 24,
   },
   formCard: {
     backgroundColor: colors.white,
     borderRadius: borderRadius.xl,
-    padding: spacing.xl,
-    marginBottom: spacing.lg,
+    padding: spacing.xxl,
     ...shadows.md,
     borderWidth: 1,
     borderColor: colors.light.border,
   },
-  signupRow: {
-    marginTop: spacing.lg,
-    justifyContent: 'center',
+  changeNumberBtn: {
+    marginTop: spacing.sm,
+    alignSelf: 'flex-start',
+  },
+  resendContainer: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    marginTop: -spacing.sm,
+  },
+  resendText: {
+    fontSize: 14,
+    color: colors.light.textSecondary,
+  },
+  signupContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: spacing.xxl,
+    gap: spacing.xs,
+  },
+  signupText: {
+    fontSize: 15,
+    color: colors.light.textSecondary,
   },
 });
 

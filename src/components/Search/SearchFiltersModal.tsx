@@ -14,6 +14,7 @@ import {
   Switch,
 } from 'react-native';
 import { SearchFilters } from '@store/SearchStore';
+import { SafeAreaView } from 'react-native-safe-area-context';
 // import Slider from '@react-native-community/slider'; // TODO: Install this package
 
 // Temporary Slider component until the package is installed
@@ -252,6 +253,7 @@ export const SearchFiltersModal: React.FC<SearchFiltersModalProps> = ({
   );
 
   return (
+    <SafeAreaView>
     <Modal
       visible={visible}
       animationType="slide"
@@ -286,6 +288,7 @@ export const SearchFiltersModal: React.FC<SearchFiltersModalProps> = ({
         </View>
       </View>
     </Modal>
+    </SafeAreaView>
   );
 };
 

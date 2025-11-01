@@ -67,8 +67,9 @@ export interface AddToCartRequest {
 }
 
 export interface UpdateCartRequest {
-  cartItemId: number;
+  cartId: number;
   quantity: number;
+  medicineVariantId:number
 }
 
 export interface RemoveFromCartRequest {

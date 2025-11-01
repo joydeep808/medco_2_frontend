@@ -2,20 +2,22 @@ import React, { useEffect, useState } from 'react';
 import {
   View,
   StyleSheet,
-  SafeAreaView,
   StatusBar,
   ScrollView,
   RefreshControl,
   TouchableOpacity,
 } from 'react-native';
-import { BodyText, Heading2, Button } from '@components';
+import { BodyText, Heading2, Button, Heading4 } from '@components';
 import { useAuthStore } from '@store/AuthStore';
 import { useLocationStore } from '@store/LocationStore';
 import { usePharmacyStore } from '@store/PharmacyStore.new';
 import useCartStore from '@store/CartStore.new';
 import { useSearchStore } from '@store/SearchStore';
 import { navigate } from '@utils/NavigationUtils';
-import BannerCarousel from '../../components/Banner/BannerCarousel';
+import BannerCarousel, { Banner } from '../../components/Banner/BannerCarousel';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+
 
 const HomeScreen: React.FC = () => {
   const { user, isUserLoggedIn } = useAuthStore();
@@ -42,30 +44,22 @@ const HomeScreen: React.FC = () => {
   };
   const { getTrendingSearches, trendingSearches } = useSearchStore();
 
+
+
   const [refreshing, setRefreshing] = useState(false);
-  const [banners] = useState([
+  const [banners] = useState<Banner[]>([
     {
-      id: '1',
-      title: 'Free Delivery',
-      subtitle: 'On orders above ₹500',
-      imageUrl:
-        'https://via.placeholder.com/400x200/007AFF/FFFFFF?text=Free+Delivery',
-      actionType: 'navigate' as const,
+       id:"1",
+       title: 'Free Delivery',
+      description: 'On orders above ₹500',
+      actionType: 'EXTERNAL' as const,
       actionData: { screen: 'Search' },
       isActive: true,
-      priority: 1,
-    },
-    {
-      id: '2',
-      title: '24/7 Service',
-      subtitle: 'Emergency medicines available',
-      imageUrl:
-        'https://via.placeholder.com/400x200/34C759/FFFFFF?text=24/7+Service',
-      actionType: 'navigate' as const,
-      actionData: { screen: 'StoreScreen' },
-      isActive: true,
-      priority: 2,
-    },
+      imageUrl:"https://images.unsplash.com/photo-1482049016688-2d3e1b311543?q=80&w=710&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D",
+      priority:1,
+      validFrom: new Date().toISOString(),
+      validUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1).toISOString(),
+    }
   ]);
 
   useEffect(() => {
@@ -199,9 +193,9 @@ const HomeScreen: React.FC = () => {
         {/* Nearby Pharmacies */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Heading2 color="primary" size="md">
+            <Heading4 color="primary" size="sm">
               Nearby Pharmacies
-            </Heading2>
+            </Heading4>
             <Button
               title="View All"
               variant="ghost"

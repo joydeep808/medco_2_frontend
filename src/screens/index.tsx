@@ -14,9 +14,10 @@ import ProfileScreen from './profile/ProfileScreen';
 import SearchScreen from './search/SearchScreen';
 import OrderScreen from './order/OrderScreen';
 import StoreScreen from './store/StoreScreen';
-import PharmacyScreen from './pharmacy/PharmacyScreen';
+import PharmacyScreen from './pharmacy/PharmacyScreen.fixed';
 import CheckoutScreen from './checkout/CheckoutScreen';
-import CartScreen from './cart/CartScreen.simple';
+import OrderDetailedScreen from './order/OrderDetailedScreen';
+import CartScreen from './cart/CartScreen.enhanced';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -35,6 +36,10 @@ export const AppRoutings = ({ isDark }: { isDark: boolean }) => {
         <Stack.Screen name="CartScreen" component={CartScreen} />
         <Stack.Screen name="PharmacyScreen" component={PharmacyScreen} />
         <Stack.Screen name="CheckoutScreen" component={CheckoutScreen} />
+        <Stack.Screen
+          name="OrderDetailedScreen"
+          component={OrderDetailedScreen}
+        />
 
         {/* Add the component showcase for demo purposes */}
         <Stack.Screen
@@ -51,10 +56,7 @@ export const AppRoutings = ({ isDark }: { isDark: boolean }) => {
         <Stack.Screen name="Onboarding" component={PlaceholderScreen} />
         <Stack.Screen name="OTP" component={PlaceholderScreen} />
         <Stack.Screen name="LocationSearch" component={PlaceholderScreen} />
-        <Stack.Screen
-          name="OrderDetailedScreen"
-          component={PlaceholderScreen}
-        />
+
         <Stack.Screen name="CategoryScreen" component={PlaceholderScreen} />
       </Stack.Navigator>
     </NavigationContainer>

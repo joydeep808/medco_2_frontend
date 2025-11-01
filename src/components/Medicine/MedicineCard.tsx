@@ -187,7 +187,7 @@ export const MedicineCard: React.FC<MedicineCardProps> = ({
               medicine.totalStock === 0 && styles.disabledButtonText,
             ]}
           >
-            {medicine.totalStock === 0 ? 'Out of Stock' : 'Add to Cart'}
+            {medicine.totalStock === 0 ? 'Out of Stock' : 'Add'}
           </Text>
         </TouchableOpacity>
       </View>

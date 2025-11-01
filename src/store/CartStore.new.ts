@@ -4,19 +4,7 @@
  */
 
 import { create } from 'zustand';
-import { MMKV } from 'react-native-mmkv';
-import cartService, {
-  CartData,
-  CartItem,
-  AddToCartRequest,
-  UpdateCartRequest,
-} from '@services/CartService';
-
-// MMKV instance for cart data persistence
-const cartStorage = new MMKV({
-  id: 'cart-storage-v2',
-  encryptionKey: 'medco-cart-key-v2',
-});
+import cartService, { CartData, AddToCartRequest } from '@services/CartService';
 
 export interface CartState {
   // Cart data - pharmacy-wise
@@ -48,7 +36,7 @@ export interface CartState {
 
   // Actions - Item Management
   addToCart: (request: AddToCartRequest) => Promise<boolean>;
-  updateCartItem: (cartItemId: number, quantity: number) => Promise<boolean>;
+  updateCartItem: (cartItemId: number, quantity: number , medicineVariantId:number) => Promise<boolean>;
   removeFromCart: (cartItemId: number) => Promise<boolean>;
 
   // Actions - Coupon Management
@@ -67,9 +55,9 @@ export interface CartState {
     total: number;
   }>;
 
-  // Actions - Persistence
-  persistCarts: () => void;
-  loadPersistedCarts: () => void;
+  // Actions - App lifecycle
+  initializeStore: () => Promise<void>;
+  clearStoreOnExit: () => void;
 
   // Actions - Error handling
   clearError: () => void;
@@ -77,23 +65,6 @@ export interface CartState {
 }
 
 // Helper functions
-const loadPersistedCarts = (): { [pharmacyId: number]: CartData } => {
-  try {
-    const stored = cartStorage.getString('carts');
-    return stored ? JSON.parse(stored) : {};
-  } catch {
-    return {};
-  }
-};
-
-const loadActivePharmacyId = (): number | null => {
-  try {
-    const stored = cartStorage.getString('activePharmacyId');
-    return stored ? parseInt(stored, 10) : null;
-  } catch {
-    return null;
-  }
-};
 
 const calculateTotals = (carts: { [pharmacyId: number]: CartData }) => {
   const totalItems = Object.values(carts).reduce(
@@ -111,8 +82,8 @@ const calculateTotals = (carts: { [pharmacyId: number]: CartData }) => {
 
 export const useCartStore = create<CartState>((set, get) => ({
   // Initial state
-  carts: loadPersistedCarts(),
-  activePharmacyId: loadActivePharmacyId(),
+  carts: {},
+  activePharmacyId: null,
 
   isLoading: false,
   isAddingToCart: false,
@@ -149,8 +120,6 @@ export const useCartStore = create<CartState>((set, get) => ({
           totalAmount,
           isLoading: false,
         });
-
-        get().persistCarts();
       } else {
         set({
           error: response.message || 'Failed to load carts',
@@ -186,8 +155,6 @@ export const useCartStore = create<CartState>((set, get) => ({
           totalAmount,
           isLoading: false,
         });
-
-        get().persistCarts();
       } else {
         set({
           error: response.message || 'Failed to load cart',
@@ -204,7 +171,6 @@ export const useCartStore = create<CartState>((set, get) => ({
 
   setActiveCart: (pharmacyId: number) => {
     set({ activePharmacyId: pharmacyId });
-    cartStorage.set('activePharmacyId', pharmacyId.toString());
   },
 
   clearCart: async (pharmacyId: number) => {
@@ -228,8 +194,6 @@ export const useCartStore = create<CartState>((set, get) => ({
             activePharmacyId === pharmacyId ? null : activePharmacyId,
           isClearingCart: false,
         });
-
-        get().persistCarts();
       } else {
         set({
           error: response.message || 'Failed to clear cart',
@@ -251,9 +215,6 @@ export const useCartStore = create<CartState>((set, get) => ({
       totalItems: 0,
       totalAmount: 0,
     });
-
-    cartStorage.delete('carts');
-    cartStorage.delete('activePharmacyId');
   },
 
   // Item Management Actions
@@ -280,7 +241,6 @@ export const useCartStore = create<CartState>((set, get) => ({
           isAddingToCart: false,
         });
 
-        get().persistCarts();
         return true;
       } else {
         set({
@@ -302,13 +262,14 @@ export const useCartStore = create<CartState>((set, get) => ({
     }
   },
 
-  updateCartItem: async (cartItemId: number, quantity: number) => {
+  updateCartItem: async (cartId: number, quantity: number , medicineVariantId:number) => {
     set({ isUpdatingCart: true, error: null });
 
     try {
       const response = await cartService.updateCartItem({
-        cartItemId,
+        cartId,
         quantity,
+        medicineVariantId
       });
 
       if (response.success && response.data) {
@@ -327,7 +288,6 @@ export const useCartStore = create<CartState>((set, get) => ({
           isUpdatingCart: false,
         });
 
-        get().persistCarts();
         return true;
       } else {
         set({
@@ -373,7 +333,6 @@ export const useCartStore = create<CartState>((set, get) => ({
           isRemovingFromCart: false,
         });
 
-        get().persistCarts();
         return true;
       } else {
         set({
@@ -430,7 +389,6 @@ export const useCartStore = create<CartState>((set, get) => ({
           isApplyingCoupon: false,
         });
 
-        get().persistCarts();
         return true;
       } else {
         set({
@@ -481,7 +439,6 @@ export const useCartStore = create<CartState>((set, get) => ({
           isApplyingCoupon: false,
         });
 
-        get().persistCarts();
         return true;
       } else {
         set({
@@ -557,29 +514,21 @@ export const useCartStore = create<CartState>((set, get) => ({
     }));
   },
 
-  // Persistence Actions
-  persistCarts: () => {
-    const { carts, activePharmacyId } = get();
-
-    cartStorage.set('carts', JSON.stringify(carts));
-    if (activePharmacyId) {
-      cartStorage.set('activePharmacyId', activePharmacyId.toString());
-    }
-
-    const { totalItems, totalAmount } = calculateTotals(carts);
-    set({ totalItems, totalAmount });
+  // App lifecycle Actions
+  initializeStore: async () => {
+    // Load carts from database when app starts
+    await get().loadAllCarts();
   },
 
-  loadPersistedCarts: () => {
-    const carts = loadPersistedCarts();
-    const activePharmacyId = loadActivePharmacyId();
-    const { totalItems, totalAmount } = calculateTotals(carts);
-
+  clearStoreOnExit: () => {
+    // Clear all cart data when app closes
     set({
-      carts,
-      activePharmacyId,
-      totalItems,
-      totalAmount,
+      carts: {},
+      activePharmacyId: null,
+      totalItems: 0,
+      totalAmount: 0,
+      error: null,
+      lastError: null,
     });
   },
 
@@ -629,10 +578,15 @@ export const useCartError = () =>
   }));
 
 // Initialize store on app start
-export const initializeCartStore = () => {
+export const initializeCartStore = async () => {
   const store = useCartStore.getState();
-  store.loadPersistedCarts();
-  store.loadAllCarts();
+  await store.initializeStore();
+};
+
+// Clear store on app exit
+export const clearCartStoreOnExit = () => {
+  const store = useCartStore.getState();
+  store.clearStoreOnExit();
 };
 
 export default useCartStore;
